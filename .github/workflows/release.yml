@@ -1,0 +1,86 @@
+name: Plugins
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugins-${{ github.ref }}
+  queue: max
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.catalog.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.26.0
+
+      - run: pnpm install --frozen-lockfile
+      - name: Verify the catalog and bundled dependencies
+        run: |
+          pnpm build
+          if [[ -n "$(git status --porcelain)" ]]; then
+            git status --short
+            echo "::error::Run pnpm build and commit the generated files."
+            exit 1
+          fi
+      - run: pnpm test
+
+      - name: Check plugin versions and select the release tag
+        id: catalog
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ -n "$PR_BASE" ]]; then
+            node scripts/check-versions.js "$PR_BASE"
+            exit 0
+          fi
+
+          previous=$(gh release view --json tagName --jq .tagName)
+          if git merge-base --is-ancestor HEAD "$previous"; then exit 0; fi
+          git merge-base --is-ancestor "$previous" HEAD
+          node scripts/check-versions.js "$previous"
+          if git diff --quiet "$previous" HEAD -- catalog.json; then exit 0; fi
+
+          day=$(date -u +%F)
+          tag=$day
+          number=1
+          while git show-ref --verify --quiet "refs/tags/$tag"; do
+            number=$((number + 1))
+            tag="$day.$number"
+          done
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: check
+    if: github.event_name == 'push' && needs.check.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the verified commit
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --latest --generate-notes

@@ -24,9 +24,11 @@ Aurral checks this repo for new versions once a day and shows **Update** on each
 
 ## Contributing
 
-Each plugin is a folder with a `manifest.json`, an `index.js`, and a `README.md`. The [plugin API](https://docs.aurral.org/api/plugins/) covers the rest. A release publishes every plugin in the repo, so bump the `version` of each plugin you changed.
+Each plugin is a folder with a `manifest.json`, an `index.js`, and a `README.md`. The [plugin API](https://docs.aurral.org/api/plugins/) covers the rest.
 
-Run `pnpm build` after changing any plugin's `manifest.json` or a version in `package.json`, and commit the updated `catalog.json` and any bundled `vendor` files. Aurral installs no packages, so a plugin that uses one keeps it bundled in its `vendor` folder.
+Bump the `version` in each plugin you change so existing installs see the update. Run `pnpm build` and commit the updated `catalog.json` and any bundled `vendor` files. Aurral installs no packages, so a plugin that uses one keeps it bundled in its `vendor` folder.
+
+Pull requests check the build, tests and plugin versions. When a catalog change lands on `main` and passes those checks, GitHub publishes the whole collection automatically. Changes to docs or tests alone need no version bump or release.
 
 ## License
 

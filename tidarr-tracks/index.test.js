@@ -106,3 +106,16 @@ test("failed, empty, multiple and symlink outputs never enter staging", async t 
   assert.deepEqual(await readdir(directory), []);
   assert.equal(queue.length, 2);
 });
+
+test("preserve the original Japanese filename for Aurral recording verification", async t => {
+  const { settings, directory, queue } = await setup(t);
+  const { pending: id } = await source.download({ settings, result });
+  const folder = path.join(settings.folder, id, "松原みき");
+  const name = "02. SEE-SAW LOVE(シーソー・ラブ).flac";
+  await mkdir(folder, { recursive: true });
+  await writeFile(path.join(folder, name), "audio");
+  queue[1].status = "finished";
+  const status = await source.status({ settings, id, directory });
+  assert.deepEqual(status, { done: true, path: name });
+  assert.equal(await readFile(path.join(directory, name), "utf8"), "audio");
+});
